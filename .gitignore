@@ -1,0 +1,24 @@
+﻿# Variables privadas
+.env
+.env.*
+!.env.example
+
+# Entornos virtuales Python
+.venv/
+venv/
+
+# Archivos Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Caché
+.cache/
+
+# React y Node
+node_modules/
+dist/
+
+# Archivos del sistema
+.DS_Store
+Thumbs.db
