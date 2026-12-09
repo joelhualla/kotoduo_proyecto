@@ -63,7 +63,30 @@ La tabla completa de permisos está en `backend/core/roles.py`; esta tabla la re
 - **Tema claro/oscuro**: botón en la barra superior (y en la pantalla de login). Recuerda la elección en cada navegador y, la primera vez, sigue la preferencia del sistema. El logo tiene una versión para fondo oscuro (`frontend/src/assets/logo-oscuro.png`); los colores de ambos temas están como variables al inicio de `styles.css`.
 - La URL refleja la pantalla (`#/trabajos/12`), así que se puede recargar o compartir el enlace de un trabajo.
 
-## Producción
+## Producción en Railway
+
+Un solo servicio: el `Dockerfile` compila el frontend y Django lo sirve junto con la API (mismo dominio, como piden las cookies de sesión). Al arrancar aplica migraciones, carga roles, etapas y áreas, y crea el primer administrador si se definen sus variables. `railway.json` usa `/api/salud/` como chequeo de salud.
+
+1. En Railway: **New Project** → agrega **MySQL** (Database → MySQL).
+2. Agrega el servicio de la app: desde el repositorio de GitHub, o con la CLI (`railway up` en la raíz del repo).
+3. En el servicio de la app: **Settings → Networking → Generate Domain** (p. ej. `kotoduo-production.up.railway.app`).
+4. En **Variables** del servicio de la app (`${{MySQL.…}}` toma los valores del servicio MySQL):
+
+        DEBUG=0
+        SECRET_KEY=<python -c "import secrets; print(secrets.token_urlsafe(60))">
+        ALLOWED_HOSTS=<tu-dominio>.up.railway.app,healthcheck.railway.app
+        CSRF_TRUSTED_ORIGINS=https://<tu-dominio>.up.railway.app
+        DB_NAME=${{MySQL.MYSQLDATABASE}}
+        DB_USER=${{MySQL.MYSQLUSER}}
+        DB_PASSWORD=${{MySQL.MYSQLPASSWORD}}
+        DB_HOST=${{MySQL.MYSQLHOST}}
+        DB_PORT=${{MySQL.MYSQLPORT}}
+        DJANGO_SUPERUSER_USERNAME=admin
+        DJANGO_SUPERUSER_PASSWORD=<una clave larga y propia>
+
+   En producción `seed` no crea usuarios de ejemplo: con el administrador se crean las demás cuentas desde *Administración*.
+
+## Producción en servidor propio (nginx)
 
 1. Copia `.env.example` a `/etc/kotoduo.env` y complétalo. **Con `DEBUG=0` la app no arranca sin `SECRET_KEY`.**
 2. Backend: `pip install -r requirements.lock -r requirements-mysql.txt` (el `.lock` fija las versiones probadas; se regenera con `pip-compile requirements.txt -o requirements.lock --strip-extras`), `python manage.py migrate`, `python manage.py seed` (en producción solo crea etapas y áreas) y `python manage.py createsuperuser` para el primer administrador.

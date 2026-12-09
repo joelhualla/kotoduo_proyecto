@@ -592,3 +592,24 @@ class BloqueoLoginTest(TestCase):
         self.assertEqual(self.intento("Clave-Segura-77").status_code, 200)
         for _ in range(4):
             self.assertEqual(self.intento("mala").status_code, 400)
+
+
+class DespliegueUnServicio(TestCase):
+    """Railway: Django sirve también el frontend compilado y responde el chequeo de salud por HTTP."""
+
+    def test_sirve_el_frontend_con_csp(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as dist:
+            with open(os.path.join(dist, "index.html"), "w", encoding="utf-8") as f:
+                f.write("<!doctype html><title>Kotoduo</title>")
+            with override_settings(FRONTEND_DIST=dist, WHITENOISE_ROOT=dist, WHITENOISE_INDEX_FILE=True):
+                r = self.client.get("/")
+                self.assertEqual(r.status_code, 200)
+                self.assertIn(b"Kotoduo", b"".join(r.streaming_content))
+                self.assertIn("default-src 'self'", r.headers["Content-Security-Policy"])
+                self.assertEqual(self.client.get("/api/salud/").status_code, 200)  # la API sigue respondiendo
+
+    @override_settings(SECURE_SSL_REDIRECT=True, SECURE_REDIRECT_EXEMPT=[r"^api/salud/$"])
+    def test_salud_no_se_redirige_a_https(self):
+        self.assertEqual(self.client.get("/api/salud/").status_code, 200)
+        self.assertEqual(self.client.get("/api/auth/me/").status_code, 301)

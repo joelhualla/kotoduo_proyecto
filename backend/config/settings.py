@@ -46,6 +46,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "core.middleware.CabecerasSeguridad",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -123,6 +125,16 @@ if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = env_bool("SSL_REDIRECT", True)
     SECURE_HSTS_SECONDS = config("HSTS_SECONDS", default=0, cast=int)
+    # El chequeo de salud de la plataforma (p. ej. Railway) llega por HTTP interno: no se redirige.
+    SECURE_REDIRECT_EXEMPT = [r"^api/salud/$"]
+
+# Frontend compilado servido por Django (un solo servicio, p. ej. Railway). Sin nginx delante,
+# WhiteNoise entrega `frontend/dist` en la raíz del sitio; vacío = no se sirve (desarrollo o nginx).
+FRONTEND_DIST = config("FRONTEND_DIST", default="")
+STATIC_URL = "static/"
+if FRONTEND_DIST:
+    WHITENOISE_ROOT = FRONTEND_DIST
+    WHITENOISE_INDEX_FILE = True
 
 SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
