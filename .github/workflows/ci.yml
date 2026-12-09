@@ -24,7 +24,8 @@ jobs:
 
   backend-mysql:
     # SQLite no se comporta igual que MySQL con restricciones y bloqueos de fila: se prueba contra MySQL 8.
-    runs-on: ubuntu-latest
+    # Versión fija de Ubuntu: las librerías de cliente MySQL cambian de paquete entre versiones.
+    runs-on: ubuntu-24.04
     defaults: { run: { working-directory: backend } }
     services:
       mysql:
@@ -43,7 +44,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
-      - run: sudo apt-get update && sudo apt-get install -y libmysqlclient-dev pkg-config
+      # Paquetes que pide mysqlclient para compilarse (ver su documentación).
+      - run: sudo apt-get update && sudo apt-get install -y python3-dev default-libmysqlclient-dev build-essential pkg-config
       - run: pip install -r requirements-mysql.txt
       - run: python manage.py test core
 

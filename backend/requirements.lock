@@ -16,5 +16,7 @@ gunicorn==23.0.0
     # via -r requirements.txt
 packaging==26.3
     # via gunicorn
+python-decouple==3.8
+    # via -r requirements.txt
 sqlparse==0.6.1
     # via django

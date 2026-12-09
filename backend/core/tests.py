@@ -1,6 +1,7 @@
 import os
 import subprocess
 import sys
+import unittest
 from datetime import timedelta
 from decimal import Decimal
 
@@ -58,15 +59,18 @@ class SesionYSeguridad(Base):
         self.assertEqual(c.post("/api/auth/login/", {"username": "admin", "password": "Clave-Segura-77"}, format="json").status_code, 200)
 
     def test_produccion_exige_secret_key(self):
-        env = {k: v for k, v in os.environ.items() if k != "SECRET_KEY"}
-        env["DEBUG"] = "0"
+        # SECRET_KEY vacía (no ausente): una variable de entorno manda sobre el backend/.env local.
+        env = {**os.environ, "SECRET_KEY": "", "DEBUG": "0"}
         r = subprocess.run([sys.executable, "-c", "import config.settings"], env=env, capture_output=True,
                            cwd=os.path.dirname(os.path.dirname(__file__)))
         self.assertNotEqual(r.returncode, 0)
         self.assertIn(b"SECRET_KEY", r.stderr)
 
+    @unittest.skipIf(os.path.exists(os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env")),
+                     "hay un backend/.env local que define DEBUG; esta prueba corre en CI")
     def test_sin_variable_debug_corre_como_produccion(self):
-        env = {k: v for k, v in os.environ.items() if k not in ("SECRET_KEY", "DEBUG")}
+        env = {k: v for k, v in os.environ.items() if k != "DEBUG"}
+        env["SECRET_KEY"] = ""
         r = subprocess.run([sys.executable, "-c", "import config.settings"], env=env, capture_output=True,
                            cwd=os.path.dirname(os.path.dirname(__file__)))
         self.assertNotEqual(r.returncode, 0)  # exige SECRET_KEY: no arranca en modo debug por olvido
@@ -99,6 +103,19 @@ class SeedTests(TestCase):
         call_command("seed", verbosity=0)
         self.assertEqual(Usuario.objects.count(), 0)
         self.assertEqual(Estado.objects.count(), 6)
+
+
+class RevisarBdTests(TestCase):
+    def test_revisar_bd_informa_sin_tocar_nada(self):
+        from io import StringIO
+        salida = StringIO()
+        call_command("revisar_bd", stdout=salida)
+        texto = salida.getvalue()
+        if connection.vendor == "mysql":
+            self.assertIn("Todas las tablas usan InnoDB", texto)  # la conexión fuerza InnoDB al crear tablas
+            self.assertNotIn("no pertenecen", texto)
+        else:
+            self.assertIn("solo aplica a MySQL", texto)
 
 
 class Trabajos(Base):
@@ -511,7 +528,8 @@ class RolEncargadoMaterialesTest(TestCase):
 class EliminarUsuarioTest(TestCase):
     def setUp(self):
         from rest_framework.test import APIClient
-        from core.models import Usuario, Rol
+
+        from core.models import Rol, Usuario
         self.rol_admin = Rol.objects.create(nombre_rol="ADMIN")
         self.rol_trab = Rol.objects.create(nombre_rol="TRABAJADOR")
         self.admin = Usuario.objects.create_user("admin", password="x", rol=self.rol_admin)
@@ -540,13 +558,15 @@ class EliminarUsuarioTest(TestCase):
 
     def test_no_admin_no_puede(self):
         from rest_framework.test import APIClient
-        c = APIClient(); c.force_authenticate(self.martin)
+        c = APIClient()
+        c.force_authenticate(self.martin)
         self.assertEqual(c.delete(f"/api/usuarios/{self.admin.pk}/").status_code, 403)
 
 
 class BloqueoLoginTest(TestCase):
     def setUp(self):
         from django.core.cache import cache
+
         from core.models import Usuario
         cache.clear()
         Usuario.objects.create_user("ana", password="Clave-Segura-77")
@@ -556,8 +576,8 @@ class BloqueoLoginTest(TestCase):
         return APIClient().post("/api/auth/login/", {"username": "ana", "password": clave}, format="json")
 
     def test_cinco_fallos_bloquean_30_segundos(self):
-        from unittest import mock
         import time
+        from unittest import mock
         for _ in range(5):
             self.assertEqual(self.intento("mala").status_code, 400)
         r = self.intento("Clave-Segura-77")  # aun con la clave correcta, está en espera

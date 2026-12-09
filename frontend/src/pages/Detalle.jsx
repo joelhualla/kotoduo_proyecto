@@ -247,12 +247,7 @@ export default function Detalle({ t, cat, puede, alGuardar, onVolver, refresco =
             <form className="grid" onSubmit={anular}>
               <label className="ancho">
                 Motivo (opcional)
-                <input
-                  value={motivo}
-                  maxLength={300}
-                  onChange={(e) => setMotivo(e.target.value)}
-                  placeholder="Cliente canceló, error de registro…"
-                />
+                <input value={motivo} maxLength={300} onChange={(e) => setMotivo(e.target.value)} placeholder="Cliente canceló, error de registro…" />
               </label>
               <button className="ancho sec mal">Anular trabajo</button>
             </form>

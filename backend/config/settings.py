@@ -1,5 +1,4 @@
 
-import os
 import sys
 from pathlib import Path
 
@@ -71,7 +70,9 @@ if DB_NAME:
             "PORT": config("DB_PORT", default="3306"),
             "OPTIONS": {
                 "charset": "utf8mb4",
-                "init_command": "SET sql_mode='STRICT_ALL_TABLES'",
+                # InnoDB es obligatorio: transacciones, claves foráneas y bloqueo de filas
+                # (select_for_update). Algunas instalaciones (p. ej. WampServer) usan MyISAM por defecto.
+                "init_command": "SET sql_mode='STRICT_ALL_TABLES', default_storage_engine='INNODB'",
             },
             "ATOMIC_REQUESTS": True,
         }

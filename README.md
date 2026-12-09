@@ -2,36 +2,31 @@
 
 React (Vite) + Django REST Framework + MySQL 8 (mysql). Basado en el Informe 2.
 
+## Equipo
+
+**Martín Boudon — frontend.** Interfaces en React; diseño y organización de las pantallas; formularios y componentes visuales; integración con la API de Django; validación visual y funcional; corrección de errores de navegación y presentación.
+
+**Joel Hualla — backend y base de datos.** Backend en Python y Django; API REST; conexión con MySQL; modelos y tablas; operaciones para registrar, consultar, modificar y eliminar información; apoyo en autenticación y gestión de usuarios.
+
 ## Desarrollo
 
-martin boudon estuvo a cargo con el front
-
-Desarrollo de interfaces utilizando React.
-Diseño y organización de las pantallas del sistema.
-Implementación de formularios y componentes visuales.
-Integración del frontend con la API de Django.
-Validación visual y funcional de las interfaces.
-Corrección de errores de navegación y presentación.
-
-joel hualla estuvo a cargo del backend y la base de datos
-
-Desarrollo del backend utilizando Python y Django. Creación y configuración de la API REST. Conexión entre el sistema y la base de datos MySQL. Creación y administración de modelos y tablas. Implementación de operaciones para registrar, consultar, modificar y eliminar información. Apoyo en la autenticación y gestión de usuario
-
-se ejecuto correctamente la aplicacion funcionando por nosotros
-
-React (Vite) + Django REST Framework + MySQL 8 (SQLite en desarrollo). Basado en el Informe 2.
-
-
-
-**Backend**
+**Backend** (Python 3.12 o superior)
 
     cd backend
-    python -m venv .venv && source .venv/bin/activate
-    export DEBUG=1                          # sin esto la app corre como producción y exige SECRET_KEY
-    pip install -r requirements-dev.txt     # con MySQL: requirements-mysql.txt
+    python -m venv .venv
+    .venv\Scripts\Activate.ps1              # Windows (PowerShell). En Linux/macOS: source .venv/bin/activate
+    pip install -r requirements-dev.txt     # con MySQL: pip install -r requirements-mysql.txt
+    copy ..\.env.example .env               # y completa los valores (DEBUG=1 en desarrollo)
     python manage.py migrate
     python manage.py seed                   # etapas, áreas y (solo con DEBUG=1) usuarios y trabajos de ejemplo
     python manage.py runserver
+
+Sin `DEBUG=1` (en `.env` o como variable de entorno) la app corre como producción y exige `SECRET_KEY`.
+
+**MySQL con WampServer.** Crea la base (`CREATE DATABASE kotoduo CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`) y define `DB_NAME` en `.env`. Wamp usa MyISAM por defecto, que no tiene transacciones, claves foráneas ni bloqueo de filas; la app crea sus tablas siempre con InnoDB. Para revisar una base creada antes de ese cambio:
+
+    python manage.py revisar_bd              # informa tablas que no son InnoDB y tablas sobrantes
+    python manage.py revisar_bd --convertir  # las pasa a InnoDB (haz un respaldo antes)
 
 Usuarios de ejemplo: `admin`, `coordinacion`, `materiales`, `trabajador` · contraseña `kotoduo123`.
 `seed` fija esa contraseña solo al crear la cuenta; nunca pisa la de una cuenta existente.
@@ -52,14 +47,16 @@ Usuarios de ejemplo: `admin`, `coordinacion`, `materiales`, `trabajador` · cont
 | Rol | Puede |
 |---|---|
 | ADMIN | Todo, incluidas cuentas (rol, área, restablecer contraseña) |
-| COORDINACION | Registrar, editar, anular y asignar trabajos; mover unidades; etapas; historial; registrar movimientos de material |
+| COORDINACION | Registrar, editar, anular y asignar trabajos; mover unidades; etapas; historial global; registrar movimientos de material |
 | MATERIALES | Materiales (crear, editar, desactivar, eliminar) y sus movimientos (registrar, corregir, eliminar) |
-| TRABAJADOR | Mover unidades y actualizar seguimiento de trabajos **de su área** |
+| TRABAJADOR | Todo el trabajo diario: registrar, editar, anular y asignar trabajos; mover unidades; materiales y sus movimientos. No administra cuentas, etapas ni ve el historial global |
+
+La tabla completa de permisos está en `backend/core/roles.py`; esta tabla la resume.
 
 - **Trabajos**: avance por unidades entre etapas; fecha de entrega con etiquetas *Atrasado*, *Vence hoy* y *Vence mañana* (el umbral es `DIAS_ALERTA` en `core/views/trabajos.py`); resumen clicable (en curso, finalizados, atrasados, vencen hoy o mañana); filtros por etapa, área, responsable y vista (En curso / Finalizados / Anulados); orden por entrega; paginación; edición; anulación con motivo y restauración. Al mover la última unidad a la etapa final, el trabajo pasa solo a **Finalizados** y la pantalla lo avisa.
 - **Vista del trabajador**: al entrar ve **Mis trabajos** (lo asignado a él, por fecha de entrega) con sus contadores, y puede cambiar a *Todos*. El trabajador puede hacer todo el trabajo diario sin depender del administrador (registrar, editar y anular trabajos, mover unidades, asignar responsables y registrar materiales, sin restricción de área); solo no administra usuarios ni configura etapas. Cada trabajo muestra en grande la **etapa actual** y las unidades en ella; mover unidades, seguimiento, materiales e historial quedan plegados. En el celular la lista y el detalle se alternan.
 - **Actualización automática**: la lista, los contadores y el trabajo abierto se recargan solos cada 45 s (constante `REFRESCO_MS` en `frontend/src/pages/Trabajos.jsx`), solo con la pestaña visible; no toca lo que se esté escribiendo. Hay un botón «Actualizar ahora».
-- **Asignación**: Coordinación y Administración asignan cada trabajo a una persona (rol TRABAJADOR) al registrarlo o desde el seguimiento; su nombre aparece en la lista y en el detalle. La persona debe ser del área del trabajo; si se cambia el área, se quita al responsable. Cada asignación queda en el historial.
+- **Asignación**: Coordinación, Administración y los trabajadores asignan cada trabajo a una persona (rol TRABAJADOR) al registrarlo o desde el seguimiento; su nombre aparece en la lista y en el detalle. La persona debe ser del área del trabajo; si se cambia el área, se quita al responsable. Cada asignación queda en el historial.
 - **Materiales**: existencias con alerta de stock mínimo; entradas y salidas, opcionalmente ligadas a un trabajo; historial de movimientos; editar, desactivar y eliminar materiales (solo se elimina si no tiene movimientos; si los tiene, se desactiva). Los movimientos se pueden corregir o eliminar (ADMIN y MATERIALES) y la existencia se ajusta sola, sin quedar nunca negativa.
 - **Materiales por trabajo**: el detalle de cada trabajo lista los materiales usados, con el total por material, y permite registrar nuevos consumos o devoluciones.
 - **Seguridad**: permisos validados en el servidor, sesión con cookie + CSRF, 401 al caducar la sesión, límite de intentos de login y de cambio de contraseña, siempre al menos un administrador activo.
