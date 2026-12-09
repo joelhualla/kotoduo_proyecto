@@ -32,7 +32,9 @@ export default function Materiales({ puede }) {
         </p>
       )}
       {puede.material && <NuevoMaterial onCreado={cargar} />}
-      {lista && !lista.length && <p className="vacio">{puede.material ? "Aún no hay materiales. Registra el primero." : "Aún no hay materiales registrados."}</p>}
+      {lista && !lista.length && (
+        <p className="vacio">{puede.material ? "Aún no hay materiales. Registra el primero." : "Aún no hay materiales registrados."}</p>
+      )}
       <ul className="lista">
         {lista?.map((m) => (
           <Fila key={m.id} m={m} puede={puede} trabajos={trabajos} onCambio={cargar} />

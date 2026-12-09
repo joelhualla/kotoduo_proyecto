@@ -267,7 +267,8 @@ export default function Trabajos({ cat, puede, ruta, ir, yo }) {
                   <b>{t.cliente}</b>
                   <br />
                   <small>
-                    {t.completado ? t.cantidad_total : (t.avance?.[t.estado] ?? 0)} de {t.cantidad_total} unidades{t.descripcion ? ` · ${t.descripcion}` : ""}
+                    {t.completado ? t.cantidad_total : (t.avance?.[t.estado] ?? 0)} de {t.cantidad_total} unidades
+                    {t.descripcion ? ` · ${t.descripcion}` : ""}
                   </small>
                   {!t.anulado && (
                     <>
