@@ -1,6 +1,6 @@
 # Kotoduo · Sistema de seguimiento de producción
 
-React (Vite) + Django REST Framework + MySQL 8 (SQLite en desarrollo). Basado en el Informe 2.
+React (Vite) + Django REST Framework + MySQL 8 (mysql). Basado en el Informe 2.
 
 ## Desarrollo
 
