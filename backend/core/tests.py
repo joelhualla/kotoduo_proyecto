@@ -613,3 +613,24 @@ class DespliegueUnServicio(TestCase):
     def test_salud_no_se_redirige_a_https(self):
         self.assertEqual(self.client.get("/api/salud/").status_code, 200)
         self.assertEqual(self.client.get("/api/auth/me/").status_code, 301)
+
+
+class CrearAdminTests(TestCase):
+    def test_crea_admin_desde_variables_y_no_lo_pisa(self):
+        from unittest import mock
+        call_command("seed", verbosity=0)
+        with mock.patch.dict(os.environ, {"DJANGO_SUPERUSER_USERNAME": "jefe", "DJANGO_SUPERUSER_PASSWORD": "Clave-Larga-123"}):
+            call_command("crear_admin", stdout=open(os.devnull, "w"))
+            u = Usuario.objects.get(username="jefe")
+            self.assertTrue(u.is_superuser and u.check_password("Clave-Larga-123"))
+            self.assertEqual(u.rol.nombre_rol, "ADMIN")
+            u.set_password("Otra-Clave-456")
+            u.save()
+            call_command("crear_admin", stdout=open(os.devnull, "w"))
+            self.assertTrue(Usuario.objects.get(username="jefe").check_password("Otra-Clave-456"))
+
+    def test_sin_variables_no_hace_nada(self):
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"DJANGO_SUPERUSER_USERNAME": "", "DJANGO_SUPERUSER_PASSWORD": ""}):
+            call_command("crear_admin", stdout=open(os.devnull, "w"))
+        self.assertEqual(Usuario.objects.count(), 0)
