@@ -4,9 +4,23 @@ from django.contrib.auth.password_validation import validate_password
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import Area, Estado, HistorialCambio, HistorialEstado, Material, MovimientoMaterial, Rol, Trabajo, Usuario
+from .models import (
+    Area,
+    AvisoInsumo,
+    Estado,
+    HistorialCambio,
+    HistorialEstado,
+    Material,
+    MovimientoMaterial,
+    Plantilla,
+    PlantillaEtapa,
+    PlantillaMaterial,
+    Rol,
+    Trabajo,
+    Usuario,
+)
 from .roles import TRAB
-from .servicios import mapa_en_uso
+from .servicios import fecha_estimada_de, guia_de, mapa_en_uso
 
 TRABAJADORES = Usuario.objects.filter(is_active=True, rol__nombre_rol=TRAB)
 
@@ -42,6 +56,21 @@ class TrabajoSerializer(serializers.ModelSerializer):
     entregadas = serializers.SerializerMethodField()
     dias_para_entrega = serializers.SerializerMethodField()
     etapas = serializers.PrimaryKeyRelatedField(many=True, queryset=Estado.objects.filter(activo=True), required=False)
+    plantilla = serializers.PrimaryKeyRelatedField(queryset=Plantilla.objects.filter(activo=True), required=False,
+                                                   allow_null=True)
+    fecha_estimada = serializers.SerializerMethodField()
+    en_riesgo = serializers.SerializerMethodField()
+    guia = serializers.SerializerMethodField()
+
+    def get_fecha_estimada(self, t):
+        return fecha_estimada_de(t)
+
+    def get_en_riesgo(self, t):
+        est = fecha_estimada_de(t)
+        return bool(est and t.fecha_comprometida and est > t.fecha_comprometida)
+
+    def get_guia(self, t):
+        return guia_de(t)
 
     def get_responsable_nombre(self, t):
         return nombre_de(t.responsable)
@@ -68,7 +97,8 @@ class TrabajoSerializer(serializers.ModelSerializer):
                   "fecha_comprometida", "estado", "estado_nombre", "area_actual", "area_nombre",
                   "proxima_actividad", "observaciones", "cantidad_total", "avance", "etapas", "entregadas", "responsable",
                   "responsable_nombre",
-                  "completado", "anulado", "motivo_anulacion", "dias_para_entrega"]
+                  "completado", "anulado", "motivo_anulacion", "dias_para_entrega", "plantilla", "fecha_estimada",
+                  "en_riesgo", "guia"]
         read_only_fields = ["codigo", "estado", "proxima_actividad", "completado", "anulado", "motivo_anulacion"]
 
     def validate(self, a):
@@ -213,3 +243,97 @@ class HistorialCambioSerializer(serializers.ModelSerializer):
     class Meta:
         model = HistorialCambio
         fields = ["id", "usuario", "entidad", "id_registro", "accion", "fecha_hora", "detalle_resumido"]
+
+
+class PlantillaEtapaSerializer(serializers.ModelSerializer):
+    estado = serializers.PrimaryKeyRelatedField(queryset=Estado.objects.filter(activo=True))
+    nombre = serializers.CharField(source="estado.nombre_estado", read_only=True)
+
+    class Meta:
+        model = PlantillaEtapa
+        fields = ["estado", "nombre", "dias_estimados", "instruccion"]
+
+
+class PlantillaMaterialSerializer(serializers.ModelSerializer):
+    material = serializers.PrimaryKeyRelatedField(queryset=Material.objects.filter(activo=True))
+    nombre = serializers.CharField(source="material.nombre", read_only=True)
+    unidad = serializers.CharField(source="material.unidad_medida", read_only=True)
+    cantidad_por_unidad = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01"))
+
+    class Meta:
+        model = PlantillaMaterial
+        fields = ["material", "nombre", "unidad", "cantidad_por_unidad"]
+
+
+class PlantillaSerializer(serializers.ModelSerializer):
+    etapas = PlantillaEtapaSerializer(many=True)
+    materiales = PlantillaMaterialSerializer(many=True, required=False)
+    dias_totales = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Plantilla
+        fields = ["id", "nombre", "descripcion", "activo", "etapas", "materiales", "dias_totales"]
+
+    def get_dias_totales(self, p):
+        return sum(e.dias_estimados for e in p.etapas.all())
+
+    def validate_etapas(self, v):
+        if len(v) < 2:
+            raise serializers.ValidationError("Elige al menos 2 etapas.")
+        if len({e["estado"].pk for e in v}) != len(v):
+            raise serializers.ValidationError("Una etapa no puede repetirse.")
+        return v
+
+    def validate_materiales(self, v):
+        if len({m["material"].pk for m in v}) != len(v):
+            raise serializers.ValidationError("Un material no puede repetirse.")
+        return v
+
+    @staticmethod
+    def _guardar_hijos(p, etapas, materiales):
+        if etapas is not None:
+            p.etapas.all().delete()
+            PlantillaEtapa.objects.bulk_create([PlantillaEtapa(plantilla=p, **e) for e in etapas])
+        if materiales is not None:
+            p.materiales.all().delete()
+            PlantillaMaterial.objects.bulk_create([PlantillaMaterial(plantilla=p, **m) for m in materiales])
+
+    def create(self, data):
+        etapas, materiales = data.pop("etapas"), data.pop("materiales", [])
+        p = Plantilla.objects.create(**data)
+        self._guardar_hijos(p, etapas, materiales)
+        return p
+
+    def update(self, p, data):
+        etapas, materiales = data.pop("etapas", None), data.pop("materiales", None)
+        p = super().update(p, data)
+        self._guardar_hijos(p, etapas, materiales)
+        return p
+
+
+class AvisoInsumoSerializer(serializers.ModelSerializer):
+    material = serializers.PrimaryKeyRelatedField(queryset=Material.objects.filter(activo=True), required=False,
+                                                  allow_null=True)
+    trabajo = serializers.PrimaryKeyRelatedField(queryset=Trabajo.objects.filter(anulado=False), required=False,
+                                                 allow_null=True)
+    material_nombre = serializers.CharField(source="material.nombre", read_only=True, default=None)
+    trabajo_codigo = serializers.CharField(source="trabajo.codigo", read_only=True, default=None)
+    usuario_nombre = serializers.SerializerMethodField()
+    atendido_por_nombre = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AvisoInsumo
+        fields = ["id", "material", "material_nombre", "insumo", "nota", "urgencia", "trabajo", "trabajo_codigo",
+                  "estado", "usuario_nombre", "fecha_hora", "atendido_por_nombre", "fecha_atencion", "respuesta"]
+        read_only_fields = ["estado", "fecha_atencion", "respuesta"]
+
+    def get_usuario_nombre(self, a):
+        return nombre_de(a.usuario) or "Cuenta eliminada"
+
+    def get_atendido_por_nombre(self, a):
+        return nombre_de(a.atendido_por)
+
+    def validate(self, d):
+        if not d.get("material") and not (d.get("insumo") or "").strip():
+            raise serializers.ValidationError({"insumo": "Elige un material o escribe cuál es el insumo."})
+        return d

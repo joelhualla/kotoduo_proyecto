@@ -17,6 +17,7 @@ from .. import serializers as S
 from ..models import (
     Area,
     Estado,
+    Plantilla,
     Rol,
     registrar,
 )
@@ -118,6 +119,9 @@ class CatalogosView(APIView):
         return Response({
             "estados": S.EstadoSerializer(Estado.objects.filter(activo=True), many=True).data,
             "areas": S.AreaSerializer(Area.objects.filter(activo=True), many=True).data,
+            "plantillas": S.PlantillaSerializer(
+                Plantilla.objects.filter(activo=True).prefetch_related("etapas__estado", "materiales__material"),
+                many=True).data,
             "roles": S.RolSerializer(Rol.objects.all(), many=True).data,
             "trabajadores": [{"id": u.pk, "nombre": nombre_de(u), "area": u.area_id}
                              for u in S.TRABAJADORES.order_by("first_name", "username")],

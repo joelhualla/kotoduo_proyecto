@@ -48,8 +48,8 @@ Usuarios de ejemplo: `admin`, `coordinacion`, `materiales`, `trabajador` · cont
 |---|---|
 | ADMIN | Todo, incluidas cuentas (rol, área, restablecer contraseña) |
 | COORDINACION | Registrar, editar, anular y asignar trabajos; mover unidades; etapas; historial global; registrar movimientos de material |
-| MATERIALES | Materiales (crear, editar, desactivar, eliminar) y sus movimientos (registrar, corregir, eliminar) |
-| TRABAJADOR | Todo el trabajo diario: registrar, editar, anular y asignar trabajos; mover unidades; materiales y sus movimientos. No administra cuentas, etapas ni ve el historial global |
+| MATERIALES (se muestra como «Encargado de materiales») | Materiales (crear, editar, desactivar, eliminar) y sus movimientos (registrar, corregir, eliminar); atender avisos de insumos |
+| TRABAJADOR | Todo el trabajo diario: registrar, editar, anular y asignar trabajos; mover unidades; materiales y sus movimientos; avisar faltantes de insumos. No administra cuentas, etapas ni ve el historial global |
 
 La tabla completa de permisos está en `backend/core/roles.py`; esta tabla la resume.
 
@@ -59,6 +59,10 @@ La tabla completa de permisos está en `backend/core/roles.py`; esta tabla la re
 - **Asignación**: Coordinación, Administración y los trabajadores asignan cada trabajo a una persona (rol TRABAJADOR) al registrarlo o desde el seguimiento; su nombre aparece en la lista y en el detalle. La persona debe ser del área del trabajo; si se cambia el área, se quita al responsable. Cada asignación queda en el historial.
 - **Materiales**: existencias con alerta de stock mínimo; entradas y salidas, opcionalmente ligadas a un trabajo; historial de movimientos; editar, desactivar y eliminar materiales (solo se elimina si no tiene movimientos; si los tiene, se desactiva). Los movimientos se pueden corregir o eliminar (ADMIN y MATERIALES) y la existencia se ajusta sola, sin quedar nunca negativa.
 - **Materiales por trabajo**: el detalle de cada trabajo lista los materiales usados, con el total por material, y permite registrar nuevos consumos o devoluciones.
+- **Plantillas de proyecto** (Administración → *Plantillas de proyecto*; las administran ADMIN y COORDINACION): cada tipo de trabajo define sus etapas habituales con una **instrucción para el operario** y **días estimados**, y los **materiales por unidad**. Al registrar un trabajo se elige una plantilla, que carga las etapas (ajustables) y muestra los materiales previstos.
+- **Guía «Qué hacer ahora»**: el detalle del trabajo muestra la instrucción de la etapa actual, la etapa que sigue y la **fecha estimada de término** (hoy + días de las etapas que faltan). Si supera la entrega comprometida, el trabajo se marca **En riesgo**. Con esto los operarios nuevos no dependen de preguntar a Bianca, Bernie o René. La estimación solo existe si la plantilla tiene días definidos.
+- **Materiales necesarios vs. bodega**: en cada trabajo con plantilla se compara lo requerido (cantidad por unidad × unidades) con lo ya consumido y lo que hay en bodega, y se advierte antes de que falte.
+- **Avisos de insumos** (pestaña *Avisos*): cualquier rol avisa que un insumo se agota o debe reponerse (del catálogo o texto libre, con urgencia y, opcionalmente, ligado a un trabajo). ADMIN, COORDINACION y MATERIALES los marcan como atendidos con una respuesta. La pestaña muestra un contador de pendientes (rojo si hay urgentes).
 - **Seguridad**: permisos validados en el servidor, sesión con cookie + CSRF, 401 al caducar la sesión, límite de intentos de login y de cambio de contraseña, siempre al menos un administrador activo.
 - **Tema claro/oscuro**: botón en la barra superior (y en la pantalla de login). Recuerda la elección en cada navegador y, la primera vez, sigue la preferencia del sistema. El logo tiene una versión para fondo oscuro (`frontend/src/assets/logo-oscuro.png`); los colores de ambos temas están como variables al inicio de `styles.css`.
 - La URL refleja la pantalla (`#/trabajos/12`), así que se puede recargar o compartir el enlace de un trabajo.
@@ -83,6 +87,8 @@ Un solo servicio: el `Dockerfile` compila el frontend y Django lo sirve junto co
         DB_PORT=${{MySQL.MYSQLPORT}}
         DJANGO_SUPERUSER_USERNAME=admin
         DJANGO_SUPERUSER_PASSWORD=<una clave larga y propia>
+
+   **Datos de demostración (opcional):** si defines `DEMO_PASSWORD`, al arrancar `cargar_demo` crea las cuentas `coordinacion`, `materiales`, `trabajador` y `trabajador2` con esa clave, y pedidos ficticios. No borra ni modifica lo existente. Quita la variable y desactiva esas cuentas después de la demostración.
 
    En producción `seed` no crea usuarios de ejemplo: con el administrador se crean las demás cuentas desde *Administración*.
 

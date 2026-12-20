@@ -36,16 +36,16 @@ const llenarBase = () => {
   escribir("Cliente", "Colegio");
   escribir("Tipo de trabajo", "Bordado");
   escribir("Descripción", "60 buzos");
-  escribir(/Fecha de entrega/, "20/12/2030");
+  escribir(/Fecha de entrega/, "2030-12-20");
 };
 
 describe("NuevoTrabajo", () => {
-  it("rechaza una fecha de entrega no válida sin llamar al servidor", async () => {
+  it("no envía el trabajo sin fecha de entrega", async () => {
     render(<NuevoTrabajo cat={cat} onCreado={() => {}} />);
     llenarBase();
-    escribir(/Fecha de entrega/, "99/99");
+    escribir(/Fecha de entrega/, "");
     fireEvent.click(screen.getByRole("button", { name: "Guardar trabajo" }));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/Fecha no válida/);
+    await new Promise((r) => setTimeout(r, 50));
     expect(enviados).toHaveLength(0);
   });
 

@@ -8,6 +8,8 @@ router.register("trabajos", v.TrabajoViewSet, basename="trabajo")
 router.register("etapas", v.EstadoViewSet, basename="etapa")
 router.register("materiales", v.MaterialViewSet, basename="material")
 router.register("movimientos", v.MovimientoViewSet, basename="movimiento")
+router.register("plantillas", v.PlantillaViewSet, basename="plantilla")
+router.register("avisos", v.AvisoInsumoViewSet, basename="aviso")
 router.register("usuarios", v.UsuarioViewSet, basename="usuario")
 
 urlpatterns = [

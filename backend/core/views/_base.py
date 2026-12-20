@@ -28,4 +28,5 @@ def solo(*roles):
 
 def perfil(u):
     return {"id": u.id, "username": u.username, "nombre": u.get_full_name() or u.username,
-            "rol": rol_de(u), "area": u.area_id, "permisos": permisos_de(rol_de(u))}
+            "rol": rol_de(u), "rol_nombre": u.rol.nombre_rol if u.rol_id else rol_de(u),
+            "area": u.area_id, "permisos": permisos_de(rol_de(u))}

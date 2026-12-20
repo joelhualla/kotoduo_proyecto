@@ -83,6 +83,13 @@ export default function Trabajos({ cat, puede, ruta, ir, yo }) {
     window.scrollTo(0, 0);
   }, [selId]);
 
+  useEffect(() => {
+    if (!selId) return;
+    const esc = (e) => e.key === "Escape" && ir("trabajos");
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [selId]);
+
   const masResultados = async () => {
     try {
       const d = await api("/trabajos/?" + params(lista.pagina + 1));
@@ -260,7 +267,7 @@ export default function Trabajos({ cat, puede, ruta, ir, yo }) {
             <li key={t.id}>
               <button
                 className={"fila" + (String(t.id) === selId ? " sel" : "") + (t.anulado ? " inactiva" : "")}
-                onClick={() => ir("trabajos", t.id)}
+                onClick={() => (String(t.id) === selId ? ir("trabajos") : ir("trabajos", t.id))}
               >
                 <span className="cod">{t.codigo}</span>
                 <span className="cli">

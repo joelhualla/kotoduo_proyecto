@@ -634,3 +634,118 @@ class CrearAdminTests(TestCase):
         with mock.patch.dict(os.environ, {"DJANGO_SUPERUSER_USERNAME": "", "DJANGO_SUPERUSER_PASSWORD": ""}):
             call_command("crear_admin", stdout=open(os.devnull, "w"))
         self.assertEqual(Usuario.objects.count(), 0)
+
+
+class PlantillasYAvisosTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.hilo = Material.objects.create(nombre="Hilo", unidad_medida="conos", existencia_actual=Decimal("2"))
+        self.cuerpo = {
+            "nombre": "Uniforme", "descripcion": "x",
+            "etapas": [{"estado": e.pk, "dias_estimados": d, "instruccion": f"Hacer {e.nombre_estado}"}
+                       for e, d in zip(self.estados, (0, 1, 4, 0), strict=True)],
+            "materiales": [{"material": self.hilo.pk, "cantidad_por_unidad": "0.5"}],
+        }
+
+    def crear_plantilla(self):
+        r = self.como(self.coord).post("/api/plantillas/", self.cuerpo, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.data["id"]
+
+    def trabajo(self, plantilla, **extra):
+        hoy = timezone.localdate()
+        r = self.como(self.coord).post("/api/trabajos/", {
+            "cliente": "Colegio", "tipo_trabajo": "Bordado", "cantidad_total": 10, "plantilla": plantilla,
+            "fecha_comprometida": str(hoy + timedelta(days=extra.pop("entrega", 30))), **extra}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.data
+
+    def test_solo_admin_y_coordinacion_administran_plantillas(self):
+        for u in (self.trab, self.mat):
+            self.assertEqual(self.como(u).post("/api/plantillas/", self.cuerpo, format="json").status_code, 403)
+        self.crear_plantilla()
+        self.assertEqual(self.como(self.trab).get("/api/plantillas/").status_code, 200)
+
+    def test_plantilla_valida_etapas(self):
+        self.cuerpo["etapas"] = self.cuerpo["etapas"][:1]
+        self.assertEqual(self.como(self.coord).post("/api/plantillas/", self.cuerpo, format="json").status_code, 400)
+
+    def test_trabajo_toma_etapas_guia_y_fecha_estimada(self):
+        t = self.trabajo(self.crear_plantilla())
+        self.assertEqual(t["etapas"], [e.pk for e in self.estados])
+        self.assertEqual(t["guia"]["etapa"], "Recibido")
+        self.assertEqual(t["guia"]["siguiente"], "Diseño")
+        self.assertEqual(str(t["fecha_estimada"]), str(timezone.localdate() + timedelta(days=5)))
+        self.assertFalse(t["en_riesgo"])
+
+    def test_trabajo_en_riesgo_si_la_estimacion_supera_la_entrega(self):
+        t = self.trabajo(self.crear_plantilla(), entrega=2)
+        self.assertTrue(t["en_riesgo"])
+
+    def test_requerimientos_marcan_faltante(self):
+        t = self.trabajo(self.crear_plantilla())  # 10 u. × 0.5 = 5 conos; hay 2
+        r = self.como(self.trab).get(f"/api/trabajos/{t['id']}/requerimientos/").data
+        self.assertEqual(r["faltantes"], 1)
+        self.assertEqual(Decimal(r["materiales"][0]["falta"]), Decimal("3"))
+
+    def test_cualquier_rol_avisa_y_solo_materiales_atiende(self):
+        c = self.como(self.trab)
+        r = c.post("/api/avisos/", {"material": self.hilo.pk, "urgencia": "URGENTE"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(c.post("/api/avisos/", {}, format="json").status_code, 400)  # sin insumo
+        self.assertEqual(c.post("/api/avisos/", {"insumo": "Vinilo"}, format="json").status_code, 201)
+        pk = r.data["id"]
+        self.assertEqual(c.post(f"/api/avisos/{pk}/atender/", {}, format="json").status_code, 403)
+        self.assertEqual(self.como(self.mat).post(f"/api/avisos/{pk}/atender/", {"respuesta": "Compra hecha"},
+                                                  format="json").status_code, 200)
+        self.assertEqual(self.como(self.mat).post(f"/api/avisos/{pk}/atender/", {}, format="json").status_code, 400)
+        self.assertEqual(c.get("/api/avisos/resumen/").data, {"abiertos": 1, "urgentes": 0})
+
+
+class EncargadoDeMaterialesTest(TestCase):
+    def test_seed_crea_el_rol_con_el_nombre_nuevo_y_no_duplica(self):
+        call_command("seed", stdout=open(os.devnull, "w"))
+        call_command("seed", stdout=open(os.devnull, "w"))
+        self.assertTrue(Rol.objects.filter(nombre_rol="Encargado de materiales").exists())
+        self.assertFalse(Rol.objects.filter(nombre_rol="MATERIALES").exists())
+        self.assertEqual(Rol.objects.count(), 4)
+
+    def test_el_rol_renombrado_conserva_sus_permisos_y_se_muestra_con_su_nombre(self):
+        r = Rol.objects.create(nombre_rol="Encargado de materiales")
+        u = Usuario.objects.create_user("enc", password="Clave-Segura-77", rol=r)
+        c = APIClient()
+        c.force_login(u)
+        me = c.get("/api/auth/me/").data
+        self.assertEqual(me["rol"], "MATERIALES")
+        self.assertEqual(me["rol_nombre"], "Encargado de materiales")
+        self.assertTrue(me["permisos"]["material"])
+
+
+class CargarDemoTests(TestCase):
+    CLAVE = "Demo-Taller-2026"
+
+    def cargar(self, clave):
+        from io import StringIO
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"DEMO_PASSWORD": clave}):
+            call_command("cargar_demo", stdout=StringIO())
+
+    def setUp(self):
+        call_command("seed", verbosity=0, stdout=open(os.devnull, "w"))
+
+    def test_sin_clave_no_carga_nada(self):
+        self.cargar("")
+        self.assertEqual((Usuario.objects.count(), Trabajo.objects.count()), (0, 0))
+
+    def test_carga_una_vez_y_las_unidades_cuadran(self):
+        self.cargar(self.CLAVE)
+        self.assertEqual(Trabajo.objects.count(), 6)
+        for t in Trabajo.objects.all():
+            self.assertEqual(sum(a.cantidad for a in t.avance.all()), t.cantidad_total)
+        self.assertEqual(Trabajo.objects.filter(completado=True).count(), 1)
+        u = Usuario.objects.get(username="trabajador")
+        u.set_password("Otra-Clave-456")
+        u.save()
+        self.cargar(self.CLAVE)
+        self.assertEqual(Trabajo.objects.count(), 6)
+        self.assertTrue(Usuario.objects.get(username="trabajador").check_password("Otra-Clave-456"))

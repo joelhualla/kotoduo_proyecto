@@ -57,6 +57,8 @@ class Trabajo(models.Model):
     observaciones = models.TextField(blank=True)
     responsable = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                     related_name="trabajos_asignados")
+    plantilla = models.ForeignKey("Plantilla", null=True, blank=True, on_delete=models.SET_NULL,
+                                  related_name="trabajos")
     completado = models.BooleanField(default=False)  # todas las unidades están en la última etapa
     anulado = models.BooleanField(default=False)
     motivo_anulacion = models.CharField(max_length=300, blank=True)
@@ -153,3 +155,57 @@ class AvanceEtapa(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["trabajo", "estado"], name="avance_unico")]
+
+
+class Plantilla(models.Model):
+    """Plantilla de proyecto por tipo de trabajo: etapas habituales (con instrucción y tiempo estimado)
+    y materiales requeridos por unidad. Se usa como punto de partida al registrar un trabajo."""
+    nombre = models.CharField(max_length=60, unique=True)
+    descripcion = models.CharField(max_length=200, blank=True)
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return self.nombre
+
+
+class PlantillaEtapa(models.Model):
+    plantilla = models.ForeignKey(Plantilla, on_delete=models.CASCADE, related_name="etapas")
+    estado = models.ForeignKey(Estado, on_delete=models.PROTECT, related_name="+")
+    dias_estimados = models.PositiveSmallIntegerField(default=0)
+    instruccion = models.CharField(max_length=300, blank=True)  # qué debe hacer el operario en esta etapa
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["plantilla", "estado"], name="plantilla_etapa_unica")]
+
+
+class PlantillaMaterial(models.Model):
+    plantilla = models.ForeignKey(Plantilla, on_delete=models.CASCADE, related_name="materiales")
+    material = models.ForeignKey(Material, on_delete=models.PROTECT, related_name="+")
+    cantidad_por_unidad = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(0)])
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["plantilla", "material"], name="plantilla_material_unico")]
+
+
+class AvisoInsumo(models.Model):
+    """Aviso de un insumo que se agota o hay que reponer; lo registra cualquier persona y lo atiende Materiales."""
+    ABIERTO, ATENDIDO = "ABIERTO", "ATENDIDO"
+    NORMAL, URGENTE = "NORMAL", "URGENTE"
+    material = models.ForeignKey(Material, null=True, blank=True, on_delete=models.SET_NULL, related_name="avisos")
+    insumo = models.CharField(max_length=120, blank=True)  # texto libre si el insumo no está en el catálogo
+    nota = models.CharField(max_length=300, blank=True)
+    urgencia = models.CharField(max_length=8, default=NORMAL, choices=[(NORMAL, "Normal"), (URGENTE, "Urgente")])
+    trabajo = models.ForeignKey(Trabajo, null=True, blank=True, on_delete=models.SET_NULL, related_name="avisos")
+    estado = models.CharField(max_length=8, default=ABIERTO, choices=[(ABIERTO, "Abierto"), (ATENDIDO, "Atendido")])
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    fecha_hora = models.DateTimeField(auto_now_add=True)
+    atendido_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                     related_name="+")
+    fecha_atencion = models.DateTimeField(null=True, blank=True)
+    respuesta = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["estado", "-fecha_hora", "-id"]

@@ -19,14 +19,14 @@ from ..models import (
 )
 from ..roles import PERMISOS, TRAB
 from ..serializers import nombre_de
-from ..servicios import ajustar_cantidad, sincronizar
+from ..servicios import ajustar_cantidad, requerimientos_de, sincronizar
 from ._base import Pagina, rol_de, solo
 
 DIAS_ALERTA = 1  # "vence pronto" = hoy o dentro de este número de días (1 = hoy y mañana)
 
 
 ETIQUETAS_TRABAJO = {"cliente": "cliente", "descripcion": "descripción", "tipo_trabajo": "tipo de trabajo",
-                     "cantidad_total": "cantidad", "fecha_ingreso": "fecha de ingreso",
+                     "cantidad_total": "cantidad", "plantilla": "plantilla", "fecha_ingreso": "fecha de ingreso",
                      "fecha_comprometida": "fecha de entrega", "observaciones": "observaciones", "area_actual": "área",
                      "responsable": "responsable"}
 
@@ -50,7 +50,8 @@ class TrabajoViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "patch", "head", "options"]
 
     def get_queryset(self):
-        qs = Trabajo.objects.select_related("estado", "area_actual", "responsable").prefetch_related("avance", "etapas")
+        qs = Trabajo.objects.select_related("estado", "area_actual", "responsable", "plantilla").prefetch_related(
+            "avance", "etapas", "plantilla__etapas")
         if self.action != "list":  # los filtros solo aplican al listado; el detalle encuentra cualquier trabajo
             return qs.order_by("-id")
         p, hoy = self.request.query_params, timezone.localdate()
@@ -104,7 +105,11 @@ class TrabajoViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def perform_create(self, serializer):
-        etapas = serializer.validated_data.pop("etapas", None) or list(Estado.objects.filter(activo=True))
+        plantilla = serializer.validated_data.get("plantilla")
+        etapas = serializer.validated_data.pop("etapas", None)
+        if not etapas and plantilla:  # sin etapas elegidas, se parte de las de la plantilla
+            etapas = [pe.estado for pe in plantilla.etapas.select_related("estado") if pe.estado.activo]
+        etapas = etapas or list(Estado.objects.filter(activo=True))
         etapas = sorted(etapas, key=lambda e: e.orden)
         if len(etapas) < 2:
             raise ValidationError({"etapas": "Elige al menos 2 etapas para el trabajo."})
@@ -169,6 +174,14 @@ class TrabajoViewSet(viewsets.ModelViewSet):
             "vencen_pronto": base.filter(fecha_comprometida__gte=hoy,
                                          fecha_comprometida__lte=hoy + timedelta(days=DIAS_ALERTA)).count(),
         })
+
+    @action(detail=True, methods=["get"])
+    def requerimientos(self, request, pk=None):
+        """Materiales que pide la plantilla del trabajo, lo consumido y si alcanza la bodega."""
+        t = self.get_object()
+        filas = requerimientos_de(t)
+        return Response({"plantilla": t.plantilla.nombre if t.plantilla else None, "materiales": filas,
+                         "faltantes": sum(1 for f in filas if not f["alcanza"])})
 
     @action(detail=False, methods=["get"])
     def opciones(self, request):

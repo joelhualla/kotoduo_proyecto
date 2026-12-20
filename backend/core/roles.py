@@ -3,6 +3,9 @@
 ADMIN, COORD, MAT, TRAB = "ADMIN", "COORDINACION", "MATERIALES", "TRABAJADOR"
 ROLES = (ADMIN, COORD, MAT, TRAB)
 
+# Nombre con el que se crea cada rol en la base de datos (el código interno no cambia).
+NOMBRE_EN_BD = {MAT: "Encargado de materiales"}
+
 # Nombres alternativos con los que pudo crearse un rol en la base de datos.
 ALIAS = {"ENCARGADO DE MATERIALES": MAT, "ENCARGADO_DE_MATERIALES": MAT, "ENCARGADO MATERIALES": MAT}
 
@@ -24,6 +27,9 @@ PERMISOS = {
     "admin": (ADMIN,),  # cuentas de usuario
     "historial": (ADMIN, COORD),  # auditoría global
     "etapas": (ADMIN, COORD),  # administrar etapas
+    "plantillas": (ADMIN, COORD),  # plantillas de proyecto (etapas, materiales y tiempos por tipo de trabajo)
+    "avisar": (ADMIN, COORD, MAT, TRAB),  # avisar que falta o hay que reponer un insumo
+    "atender_avisos": (ADMIN, COORD, MAT),  # marcar avisos de insumos como atendidos
 }
 
 

@@ -6,6 +6,8 @@ import Login from "./pages/Login.jsx";
 import Trabajos from "./pages/Trabajos.jsx";
 import Materiales from "./pages/Materiales.jsx";
 import Admin from "./pages/Admin.jsx";
+import Avisos from "./pages/Avisos.jsx";
+import { useAutoRefresco } from "./hooks";
 import Cuenta from "./pages/Cuenta.jsx";
 import Logo from "./components/Logo.jsx";
 import BotonTema from "./components/BotonTema.jsx";
@@ -16,6 +18,13 @@ export default function App() {
   const [aviso, setAviso] = useState("");
   const [errorCat, setErrorCat] = useState("");
   const [ruta, ir] = useRuta();
+  const [avisos, setAvisos] = useState({ abiertos: 0, urgentes: 0 });
+  const contarAvisos = () => {
+    if (user)
+      api("/avisos/resumen/")
+        .then(setAvisos)
+        .catch(() => {});
+  };
 
   useEffect(() => {
     alSesionExpirada(() => {
@@ -34,6 +43,9 @@ export default function App() {
         .then(setCat)
         .catch((e) => setErrorCat(e.message));
   }, [user]);
+
+  useEffect(contarAvisos, [user, ruta[0]]);
+  useAutoRefresco(contarAvisos);
 
   if (user === undefined) return <p className="cargando">Cargando…</p>;
   if (!user)
@@ -59,6 +71,7 @@ export default function App() {
   const tabs = [
     ["trabajos", "Trabajos"],
     ["materiales", "Materiales"],
+    ["avisos", "Avisos"],
     ...(puede.admin || puede.historial ? [["admin", "Administración"]] : []),
     ["cuenta", "Mi cuenta"],
   ];
@@ -74,6 +87,7 @@ export default function App() {
     if (!cat) return <p className="cargando">Cargando…</p>;
     if (vista === "trabajos") return <Trabajos cat={cat} puede={puede} ruta={ruta} ir={ir} yo={user} />;
     if (vista === "materiales") return <Materiales puede={puede} />;
+    if (vista === "avisos") return <Avisos puede={puede} alCambiar={contarAvisos} />;
     if (vista === "cuenta") return <Cuenta />;
     return <Admin cat={cat} puede={puede} yo={user} recargar={() => api("/catalogos/").then(setCat)} />;
   };
@@ -88,11 +102,16 @@ export default function App() {
           {tabs.map(([k, t]) => (
             <button key={k} className={"tab" + (vista === k ? " activa" : "")} aria-current={vista === k ? "page" : undefined} onClick={() => ir(k)}>
               {t}
+              {k === "avisos" && avisos.abiertos > 0 && (
+                <span className={"insignia" + (avisos.urgentes ? " urgente" : "")} aria-label={`${avisos.abiertos} avisos pendientes`}>
+                  {avisos.abiertos}
+                </span>
+              )}
             </button>
           ))}
         </nav>
         <span className="sesion">
-          {user.nombre} <small>({user.rol ?? "sin rol"})</small>
+          {user.nombre} <small>({user.rol_nombre ?? user.rol ?? "sin rol"})</small>
         </span>
         <BotonTema />
         <button className="sec" onClick={salir}>

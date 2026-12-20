@@ -1,8 +1,12 @@
 """Reglas de negocio de los trabajos, separadas de las vistas para poder probarlas."""
+from datetime import timedelta
+from decimal import Decimal
+
 from django.db.models import Prefetch, Sum
+from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from .models import AvanceEtapa, Estado
+from .models import AvanceEtapa, Estado, MovimientoMaterial
 
 
 def etapas_de(t):
@@ -62,3 +66,54 @@ def ajustar_cantidad(t, nueva):
 
 def mapa_en_uso():
     return {r["estado"]: r["n"] for r in AvanceEtapa.objects.values("estado").annotate(n=Sum("cantidad"))}
+
+
+def guia_de(t):
+    """Orientación para el operario: qué hacer en la etapa actual y cuál sigue (según la plantilla del trabajo)."""
+    etapas = sorted((e for e in t.etapas.all() if e.activo), key=lambda e: e.orden)
+    if t.anulado or t.completado or not etapas:
+        return None
+    actual = next((e for e in etapas if e.pk == t.estado_id), None)
+    if actual is None:
+        return None
+    sig = next((e for e in etapas if e.orden > actual.orden), None)
+    inst = {}
+    if t.plantilla_id:
+        inst = {pe.estado_id: pe for pe in t.plantilla.etapas.all()}
+    return {"etapa": actual.nombre_estado, "instruccion": inst[actual.pk].instruccion if actual.pk in inst else "",
+            "siguiente": sig.nombre_estado if sig else None,
+            "instruccion_siguiente": inst[sig.pk].instruccion if sig and sig.pk in inst else ""}
+
+
+def fecha_estimada_de(t):
+    """Fecha estimada de término: hoy + los días estimados de las etapas que aún faltan (desde la más atrasada).
+    Solo existe si el trabajo tiene plantilla con tiempos definidos."""
+    if not t.plantilla_id or t.completado or t.anulado:
+        return None
+    dias = {pe.estado_id: pe.dias_estimados for pe in t.plantilla.etapas.all()}
+    etapas = sorted((e for e in t.etapas.all() if e.activo), key=lambda e: e.orden)
+    restantes = [e for e in etapas if e.orden >= t.estado.orden]
+    total = sum(dias.get(e.pk, 0) for e in restantes)
+    if not any(dias.get(e.pk, 0) for e in etapas):
+        return None
+    return timezone.localdate() + timedelta(days=total)
+
+
+def requerimientos_de(t):
+    """Materiales que pide la plantilla para este trabajo frente a lo ya consumido y a lo que hay en bodega."""
+    if not t.plantilla_id:
+        return []
+    neto = {}
+    for m in MovimientoMaterial.objects.filter(trabajo=t):
+        neto[m.material_id] = neto.get(m.material_id, Decimal(0)) + (
+            m.cantidad if m.tipo_movimiento == MovimientoMaterial.SALIDA else -m.cantidad)
+    filas = []
+    for pm in t.plantilla.materiales.select_related("material"):
+        requerido = pm.cantidad_por_unidad * t.cantidad_total
+        consumido = max(neto.get(pm.material_id, Decimal(0)), Decimal(0))
+        pendiente = max(requerido - consumido, Decimal(0))
+        disp = pm.material.existencia_actual
+        filas.append({"material": pm.material_id, "nombre": pm.material.nombre, "unidad": pm.material.unidad_medida,
+                      "requerido": requerido, "consumido": consumido, "pendiente": pendiente, "disponible": disp,
+                      "falta": max(pendiente - disp, Decimal(0)), "alcanza": pendiente <= disp})
+    return filas

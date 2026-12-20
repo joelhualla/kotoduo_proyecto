@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useDebounce } from "../hooks";
+import Plantillas from "../components/Plantillas.jsx";
 
 export default function Admin({ cat, puede, yo, recargar }) {
   return (
     <section>
       {puede.etapas && <Etapas recargar={recargar} />}
+      {puede.plantillas && <Plantillas cat={cat} recargar={recargar} />}
       {puede.admin && <Cuentas cat={cat} yo={yo} />}
       {puede.historial && <Historial />}
     </section>

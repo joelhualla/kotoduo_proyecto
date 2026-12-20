@@ -26,5 +26,6 @@ USER kotoduo
 
 # Al arrancar: aplica migraciones, carga etapas/áreas/roles (seed no crea usuarios en producción),
 # crea el primer administrador (crear_admin) si se definieron DJANGO_SUPERUSER_USERNAME y DJANGO_SUPERUSER_PASSWORD,
+# carga datos ficticios (cargar_demo) solo si se definió DEMO_PASSWORD,
 # y levanta gunicorn en el puerto que asigna la plataforma.
-CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py seed && python manage.py crear_admin && exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 3 --timeout 30 --access-logfile -"]
+CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py seed && python manage.py crear_admin && python manage.py cargar_demo && exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 3 --timeout 30 --access-logfile -"]

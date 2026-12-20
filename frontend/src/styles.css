@@ -507,9 +507,21 @@ h2 .chip.plazo {
   width: 100%;
   margin: 0.75rem 0;
 }
+.barra-cierre {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: 0.4rem 0;
+  margin-bottom: 0.5rem;
+  background: var(--sup);
+}
 .volver {
+  display: inline-flex;
+}
+.volver-abajo {
   display: none;
-  margin-bottom: 0.75rem;
+  width: 100%;
+  margin-top: 1rem;
 }
 .estrecha {
   max-width: 520px;
@@ -555,8 +567,9 @@ h2 .chip.plazo {
   .dos:not(.con-sel) > aside {
     display: none;
   }
-  .volver {
+  .volver-abajo {
     display: inline-flex;
+    justify-content: center;
   }
   .fila {
     grid-template-columns: 4.5rem 1fr;
@@ -702,4 +715,78 @@ h2 .chip.plazo {
   margin-top: 0.25rem;
   background: var(--papel);
   color: var(--acento);
+}
+
+/* ---------- Plantillas, guía del operario y avisos ---------- */
+.guia {
+  border-left: 4px solid var(--rojo, #e30613);
+  background: var(--fondo-suave, rgba(127, 127, 127, 0.1));
+  border-radius: 8px;
+  padding: 0.7rem 0.9rem;
+  margin: 0.8rem 0;
+}
+.guia small {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.75;
+}
+.guia p {
+  margin: 0.3rem 0 0;
+}
+.guia .siguiente,
+.guia .estimada {
+  font-size: 0.92rem;
+}
+.guia .estimada.riesgo {
+  color: #c2410c;
+  font-weight: 600;
+}
+.insignia {
+  display: inline-block;
+  min-width: 1.3rem;
+  margin-left: 0.4rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: #6b7280;
+  color: #fff;
+  font-size: 0.75rem;
+  line-height: 1.3rem;
+  text-align: center;
+}
+.insignia.urgente {
+  background: #dc2626;
+}
+.filtros {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.8rem 0;
+}
+.filtros .activa {
+  outline: 2px solid currentColor;
+}
+table.req {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+table.req th,
+table.req td {
+  padding: 0.35rem 0.5rem;
+  text-align: left;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.3);
+}
+table.req tr.falta td {
+  background: rgba(220, 38, 38, 0.1);
+}
+.etapas-plantilla .fila-etapa {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1fr) 2fr 5rem auto;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.4rem 0;
+}
+@media (max-width: 640px) {
+  .etapas-plantilla .fila-etapa {
+    grid-template-columns: 1fr 1fr;
+  }
 }

@@ -6,6 +6,9 @@ import Plazo from "../components/Plazo.jsx";
 import Select from "../components/Select.jsx";
 import MaterialesTrabajo from "../components/MaterialesTrabajo.jsx";
 import EtapaActual from "../components/EtapaActual.jsx";
+import GuiaOperario from "../components/GuiaOperario.jsx";
+import Requerimientos from "../components/Requerimientos.jsx";
+import AvisoForm from "../components/AvisoForm.jsx";
 
 const TITULOS = { REGISTRO: "Registrado", SEGUIMIENTO: "Seguimiento", EDICION: "Edición", ANULACION: "Anulación / restauración" };
 const tituloHistorial = (h) =>
@@ -26,7 +29,7 @@ export default function Detalle({ t, cat, puede, alGuardar, onVolver, refresco =
     cliente: t.cliente,
     tipo_trabajo: t.tipo_trabajo,
     cantidad_total: String(t.cantidad_total),
-    fecha: fmt(t.fecha_comprometida),
+    fecha: t.fecha_comprometida ?? "",
     descripcion: t.descripcion,
     observaciones: t.observaciones,
   });
@@ -100,9 +103,11 @@ export default function Detalle({ t, cat, puede, alGuardar, onVolver, refresco =
 
   return (
     <div className="panel">
-      <button className="sec volver" onClick={onVolver}>
-        ← Volver a la lista
-      </button>
+      <div className="barra-cierre">
+        <button className="sec volver" onClick={onVolver}>
+          ← Volver a la lista
+        </button>
+      </div>
       <h2>
         {t.codigo} · {t.cliente} <Plazo t={t} />
       </h2>
@@ -113,6 +118,7 @@ export default function Detalle({ t, cat, puede, alGuardar, onVolver, refresco =
       )}
       {t.descripcion && <p>{t.descripcion}</p>}
       <EtapaActual t={t} est={est} />
+      <GuiaOperario t={t} />
       <p className="meta">
         <span className="asignado">{t.responsable_nombre ? `Asignado a ${t.responsable_nombre}` : "Sin asignar"}</span>
         {t.proxima_actividad && <> · Próxima actividad: {t.proxima_actividad}</>}
@@ -221,15 +227,7 @@ export default function Detalle({ t, cat, puede, alGuardar, onVolver, refresco =
               </label>
               <label>
                 Fecha de entrega
-                <input
-                  value={ed.fecha}
-                  placeholder="20, 20/12 o 20/12/2026"
-                  inputMode="numeric"
-                  onChange={(e) => setEd({ ...ed, fecha: e.target.value })}
-                />
-                <span className="ayuda">
-                  {ed.fecha && (fechaEd ? `Se guardará: ${fmt(fechaEd)}` : fechaEd === undefined ? "Fecha no válida" : "")}
-                </span>
+                <input type="date" value={ed.fecha} onChange={(e) => setEd({ ...ed, fecha: e.target.value })} />
               </label>
               <label className="ancho">
                 Descripción
@@ -254,6 +252,18 @@ export default function Detalle({ t, cat, puede, alGuardar, onVolver, refresco =
           </details>
         </>
       )}
+      {t.plantilla && (
+        <details className="plegable">
+          <summary>Materiales necesarios y disponibilidad</summary>
+          <Requerimientos t={t} refresco={refresco} />
+        </details>
+      )}
+      {puede.avisar && !t.anulado && (
+        <details className="plegable">
+          <summary>Avisar que falta un insumo</summary>
+          <AvisoForm trabajo={t.id} />
+        </details>
+      )}
       <details className="plegable">
         <summary>Materiales usados</summary>
         <MaterialesTrabajo t={t} puede={puede} refresco={refresco} />
@@ -272,6 +282,9 @@ export default function Detalle({ t, cat, puede, alGuardar, onVolver, refresco =
           ))}
         </ul>
       </details>
+      <button className="sec volver-abajo" onClick={onVolver}>
+        ← Volver a la lista
+      </button>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
-import { fmt, parseFecha } from "../lib/fechas.js";
+import { parseFecha } from "../lib/fechas.js";
 import Select from "../components/Select.jsx";
 
 export default function NuevoTrabajo({ cat, onCreado, yo }) {
@@ -13,9 +13,17 @@ export default function NuevoTrabajo({ cat, onCreado, yo }) {
     area_actual: "",
     responsable: yo?.rol === "TRABAJADOR" ? String(yo.id) : "", // el trabajador se asigna a sí mismo por defecto
     observaciones: "",
+    plantilla: "",
   });
   const [etapas, setEtapas] = useState(cat.estados.map((e) => e.id));
   const [error, setError] = useState("");
+  const plantillas = cat.plantillas ?? [];
+  const plan = plantillas.find((p) => String(p.id) === String(f.plantilla));
+  const elegirPlantilla = (v) => {
+    const p = plantillas.find((x) => String(x.id) === v);
+    setF((x) => ({ ...x, plantilla: v, tipo_trabajo: p && !x.tipo_trabajo ? p.nombre : x.tipo_trabajo }));
+    if (p) setEtapas(cat.estados.filter((e) => p.etapas.some((pe) => pe.estado === e.id)).map((e) => e.id));
+  };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const fecha = parseFecha(f.fecha);
   // La persona asignada debe ser del área del trabajo: se filtran las opciones y se mantienen coherentes.
@@ -43,6 +51,7 @@ export default function NuevoTrabajo({ cat, onCreado, yo }) {
             ...resto,
             cantidad_total: Number(f.cantidad_total),
             etapas,
+            plantilla: f.plantilla ? Number(f.plantilla) : null,
             area_actual: f.area_actual || null,
             responsable: f.responsable ? Number(f.responsable) : null,
             fecha_comprometida: fecha,
@@ -56,6 +65,17 @@ export default function NuevoTrabajo({ cat, onCreado, yo }) {
 
   return (
     <form className="panel grid" onSubmit={enviar}>
+      {plantillas.length > 0 && (
+        <label className="ancho">
+          Plantilla de proyecto
+          <Select valor={f.plantilla} vacio="Sin plantilla (elegir etapas a mano)" opciones={plantillas} onChange={elegirPlantilla} />
+          <span className="ayuda">
+            {plan
+              ? `Trae ${plan.etapas.length} etapas y ${plan.dias_totales} días estimados. Puedes ajustar las etapas abajo.`
+              : "Cada tipo de trabajo tiene etapas, materiales y tiempos habituales."}
+          </span>
+        </label>
+      )}
       <label>
         Cliente
         <input value={f.cliente} onChange={set("cliente")} required maxLength={120} />
@@ -70,8 +90,7 @@ export default function NuevoTrabajo({ cat, onCreado, yo }) {
       </label>
       <label>
         Fecha de entrega
-        <input value={f.fecha} onChange={set("fecha")} required placeholder="20, 20/12 o 20/12/2026" inputMode="numeric" />
-        <span className="ayuda">{f.fecha && (fecha ? `Se guardará: ${fmt(fecha)}` : fecha === undefined ? "Fecha no válida" : "")}</span>
+        <input type="date" value={f.fecha} onChange={set("fecha")} required />
       </label>
       <label className="ancho">
         Descripción
@@ -109,6 +128,12 @@ export default function NuevoTrabajo({ cat, onCreado, yo }) {
         ))}
         <span className="ayuda">Desmarca las que no se usan; por ejemplo, Diseño si el cliente trae su diseño listo.</span>
       </fieldset>
+      {plan && plan.materiales.length > 0 && (
+        <p className="msg aviso ancho" role="status">
+          Materiales previstos para {Number(f.cantidad_total) || 0} u.:{" "}
+          {plan.materiales.map((m) => `${m.nombre} ${+(m.cantidad_por_unidad * (Number(f.cantidad_total) || 0)).toFixed(2)} ${m.unidad}`).join(" · ")}
+        </p>
+      )}
       {error && (
         <p className="msg error ancho" role="alert">
           {error}
